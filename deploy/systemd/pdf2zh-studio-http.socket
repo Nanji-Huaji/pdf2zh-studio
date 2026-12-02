@@ -1,0 +1,9 @@
+[Unit]
+Description=PDF2ZH Studio HTTP origin
+
+[Socket]
+ListenStream=127.0.0.1:7861
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

@@ -27,6 +27,15 @@ STATE = Path(os.environ.get("STUDIO_STATE", Path.home() / ".local/state/pdf2zh-s
 accounts = Accounts(STATE)
 COOKIE = "duiye_session"
 PUBLIC = {"/login", "/login.html", "/login.js", "/studio.css", "/api/health", "/api/auth/login"}
+PUBLIC_ORIGIN = os.environ.get("STUDIO_PUBLIC_ORIGIN", "").strip().rstrip("/")
+public_url = urlsplit(PUBLIC_ORIGIN)
+if PUBLIC_ORIGIN and (public_url.scheme != "https" or not public_url.hostname or
+                      public_url.username is not None or public_url.password is not None or
+                      public_url.path or public_url.query or public_url.fragment or "*" in public_url.netloc):
+    raise ValueError("STUDIO_PUBLIC_ORIGIN must be an HTTPS origin, for example https://translate.example.com")
+PROXY_HOSTS = [host.strip().lower() for host in os.environ.get("STUDIO_PROXY_HOSTS", "").split(",") if host.strip()]
+if any("*" in host or "/" in host for host in PROXY_HOSTS):
+    raise ValueError("STUDIO_PROXY_HOSTS accepts exact hostnames or IP addresses")
 TASKS = STATE / "tasks"
 LIMIT = 200 * 1024 * 1024
 LANGS = {"en", "zh-CN", "zh-TW", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"}
@@ -35,7 +44,7 @@ jobs = {}
 engine_info = {}
 engine_checked = 0.0
 engine_lock = asyncio.Lock()
-wakeup = asyncio.Event()
+wakeup = None
 running = None
 running_id = None
 stopping = False
@@ -136,7 +145,8 @@ async def process_queue():
 
 @asynccontextmanager
 async def lifespan(app):
-    global stopping
+    global stopping, wakeup
+    wakeup = asyncio.Event()
     os.umask(0o077)
     TASKS.mkdir(mode=0o700, parents=True, exist_ok=True)
     accounts.initialize()
@@ -162,7 +172,23 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+public_hosts = set(PROXY_HOSTS)
+if public_url.hostname:
+    public_hosts.add(public_url.hostname)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", *public_hosts])
+
+
+def valid_origin(request, origin):
+    if PUBLIC_ORIGIN and origin == PUBLIC_ORIGIN:
+        return True
+    if public_url.hostname and request.url.hostname == public_url.hostname:
+        return False
+    try:
+        value = urlsplit(origin)
+        return (value.scheme in {"http", "https"} and not (value.path or value.query or value.fragment) and
+                value.netloc.lower() == request.headers.get("host", "").lower())
+    except ValueError:
+        return False
 
 
 @app.middleware("http")
@@ -172,7 +198,7 @@ async def local_requests(request, call_next):
     if request.method not in {"GET", "HEAD"}:
         origin = request.headers.get("origin")
         if (request.headers.get("x-studio-request") != "1" or
-                (origin and urlsplit(origin).netloc != request.headers.get("host"))):
+                (origin and not valid_origin(request, origin))):
             response = JSONResponse({"detail": "请求来源无效。"}, status_code=403)
     if response is None and path not in PUBLIC:
         request.state.user = accounts.user(request.cookies.get(COOKIE))
@@ -209,8 +235,11 @@ async def login(request: Request):
         token, ttl = accounts.authenticate(user.strip(), password, remember)
     accounts.logout(request.cookies.get(COOKIE))
     response = JSONResponse({"authenticated": True})
+    secure = (request.url.scheme == "https" or
+              bool(PUBLIC_ORIGIN and (request.headers.get("origin") == PUBLIC_ORIGIN or
+                   request.url.hostname in public_hosts)))
     response.set_cookie(COOKIE, token, max_age=ttl if remember else None, httponly=True,
-                        samesite="strict", secure=request.url.scheme == "https", path="/")
+                        samesite="strict", secure=secure, path="/")
     return response
 
 

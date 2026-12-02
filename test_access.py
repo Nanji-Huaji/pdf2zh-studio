@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -13,6 +14,26 @@ from accounts import Accounts
 
 
 class AccountIsolationTest(unittest.TestCase):
+    def test_proxy_origin_and_ssh_cookie(self):
+        origin = "https://translate.example.com"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            accounts = Accounts(root)
+            accounts.auth_file = root / "accounts"
+            accounts.auth_file.write_text("test,example\n")
+            with patch.multiple(server, accounts=accounts, TASKS=root / "tasks", jobs={},
+                                PUBLIC_ORIGIN=origin, public_url=urlsplit(origin), public_hosts={urlsplit(origin).hostname}), \
+                 TestClient(server.app, base_url="http://localhost", headers={"X-Studio-Request":"1"}) as client:
+                form = {"username":"test", "password":"example"}
+                blocked = client.post("/api/auth/login", data=form, headers={"Origin":"https://other.example.com"})
+                self.assertEqual(blocked.status_code, 403)
+                proxied = client.post("/api/auth/login", data=form, headers={"Origin":origin})
+                proxied.raise_for_status()
+                self.assertIn("; Secure", proxied.headers["set-cookie"])
+                local = client.post("/api/auth/login", data=form, headers={"Origin":"http://localhost"})
+                local.raise_for_status()
+                self.assertNotIn("; Secure", local.headers["set-cookie"])
+
     def test_duplicate_upload_and_artifacts_stay_with_owner(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

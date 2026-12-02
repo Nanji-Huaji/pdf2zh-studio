@@ -1,0 +1,8 @@
+[Unit]
+Description=Forward HTTP connections to the PDF2ZH Studio socket
+Requires=pdf2zh-studio.service
+After=pdf2zh-studio.service
+
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd %h/.local/state/pdf2zh-studio/studio.sock
+NoNewPrivileges=true

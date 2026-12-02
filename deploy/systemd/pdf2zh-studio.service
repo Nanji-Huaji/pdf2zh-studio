@@ -1,0 +1,12 @@
+[Unit]
+Description=PDF2ZH Studio translation workspace
+
+[Service]
+Type=forking
+ExecStart=/bin/bash %h/code/pdf2zh-studio/serve.sh
+PIDFile=%h/.local/state/pdf2zh-studio/server.pid
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

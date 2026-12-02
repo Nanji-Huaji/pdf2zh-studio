@@ -98,3 +98,20 @@ ssh -N -o ExitOnForwardFailure=yes -L "127.0.0.1:7862:${socket_path}" pdf2zh-ser
 ```
 
 **验证第一次翻译**。用账号文件中的账号登录，点「试用示例」，选择「仅第一页」和「两种都要」，再点「开始翻译」。任务完成后从「任务记录」打开阅读器，检查原译对照并下载 PDF。若登录成功但页面提示引擎未连接，先检查 `STUDIO_CONTAINER` 是否与 `docker ps` 一致，再检查 `STUDIO_ENGINE_CONFIG` 是否指向容器内可读的文件。
+
+## 从已有 HTTPS 域名访问
+
+在宿主机的 `~/.config/pdf2zh-studio/server.env` 中设置 `STUDIO_PUBLIC_ORIGIN=https://translate.example.com`，换成浏览器实际使用的完整 HTTPS 来源。反向代理终止 TLS，向工作台转发整条路径并保留原始 `Host`。如果代理会把 `Host` 改写成内部主机名，可以在 `STUDIO_PROXY_HOSTS` 中填写这个名称，多个名称用英文逗号隔开。网页登录继续使用同一份账号文件，HTTPS 入口会设置 Secure 会话 Cookie。
+
+仓库提供 Linux 用户级 systemd 单元。它们让域名和 SSH 启动器共用同一个任务队列，默认将 `127.0.0.1:7861` 转到工作台的 Unix 套接字。以下命令适用于默认源码和状态路径，且该端口已腾出的部署。切换已运行的手动实例时，先待队列空闲并停止该实例，再交由 systemd 启动。
+
+```bash
+mkdir -p "$HOME/.config/systemd/user"
+cp "$HOME/code/pdf2zh-studio"/deploy/systemd/* "$HOME/.config/systemd/user/"
+loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user enable --now pdf2zh-studio.service pdf2zh-studio-http.socket
+curl --noproxy '*' http://127.0.0.1:7861/api/health
+```
+
+把域名的代理上游指向这个 HTTP 端口。反向代理在另一台机器上时，可以用 `systemctl --user edit pdf2zh-studio-http.socket` 在 `[Socket]` 段先用空的 `ListenStream=` 清除默认值，再指定代理能访问的内网地址和端口。重启 socket 后，从域名访问 `/api/health` 应返回 `{"service":"pdf2zh-studio"}`，访问首页应进入登录页。若原来的 Docker 容器已占用目标端口，切换时需保留其配置、挂载和缓存，并在工作台中指定可用的引擎容器。
