@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183e33">
+  <title>登录 · 对页</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/login.js" defer></script>
+</head>
+<body class="login-body">
+  <main class="login-layout">
+    <section class="login-art" aria-label="对页 PDF 翻译工作台">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span><strong>对页</strong><small>PDF2ZH STUDIO</small></span></div>
+      <div class="specimen" aria-hidden="true">
+        <div class="spec-page back"><small>EN</small><strong>Sampling a<br>continuous signal</strong><b>T = 1 / fₛ</b><i></i><i></i><i></i></div>
+        <div class="spec-page front"><small>ZH</small><strong>对连续信号<br>进行采样</strong><b>T = 1 / fₛ</b><i></i><i></i><i></i></div>
+      </div>
+      <div class="art-caption">PDF 论文翻译与对照阅读</div>
+    </section>
+    <section class="login-form-wrap">
+      <form id="login-form" method="post" action="/api/auth/login">
+        <h1>登录工作台</h1>
+        <p class="login-intro">使用这台翻译服务器的 pdf2zh2 账号和密码。</p>
+        <label class="field" for="username">账号</label>
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="256" required autofocus>
+        <label class="field" for="password">密码</label>
+        <div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="4096" required><button type="button" id="show-password" aria-pressed="false">显示</button></div>
+        <label class="remember"><input type="checkbox" name="remember" value="yes">在这台设备上保持登录 7 天</label>
+        <p class="inline-error" id="login-error" role="alert" hidden></p>
+        <button class="button primary login-submit" type="submit">登录</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

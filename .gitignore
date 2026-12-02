@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+.env
+.env.*
+server.env
+pdfmathtranslate-auth.txt
+config.toml
+config.v3.toml
+/state/
+/tasks/
+*.sqlite3*
+*.log
+*.pdf
+glossary.csv
+glossary-result.csv
